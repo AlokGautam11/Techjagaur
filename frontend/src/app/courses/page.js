@@ -1,36 +1,19 @@
-import CourseList from '@/components/CourseList';
-import dbConnect from '@/lib/db';
-import Course from '@/models/Course';
-
+import { getPublishedCourses } from '@/lib/public-courses';
+import { courseSchema, jsonLD } from '@/lib/course-seo';
+import { StartingPointSection, LearningExperience } from '@/components/ExploreSections';
+import CourseCatalog from '@/components/CourseCatalog';
+import { JoinCTA } from '@/components/HomeSections';
 export const metadata = {
-  title: 'All Courses | Techjaguar Academy Rewa',
-  description: 'Browse all available IT, Coding, and Certification courses at Techjaguar Academy Rewa. Master skills in Web Development, AI, Data Science, and Cybersecurity.',
-  keywords: 'IT Courses Rewa, Coding Classes, Learn Python, Learn AI, Full Stack Course',
+  title: 'Coding, AI, Python & Cybersecurity Courses',
+  description: 'Explore practical full stack development, Python, AI, data science and cybersecurity courses in Rewa, Madhya Pradesh 486001.',
+  alternates: {
+    canonical: '/courses'
+  }
 };
-
-export default async function CoursesPage() {
-  await dbConnect();
-  const coursesData = await Course.find({}).lean();
-  const initialCourses = JSON.parse(JSON.stringify(coursesData));
-
-  return (
-    <main>
-      {/* Courses Header */}
-      <section className="section" style={{ padding: '60px 0', textAlign: 'center' }}>
-        <div className="container">
-          <h1 style={{ color: 'var(--primary-color)', marginBottom: '15px' }}>Our Comprehensive Course Catalog</h1>
-          <p className="text-muted" style={{ fontSize: '1.1rem', maxWidth: '600px', margin: '0 auto' }}>
-            Choose from a wide variety of industry-relevant courses designed to make you a job-ready professional.
-          </p>
-        </div>
-      </section>
-
-      {/* Course List */}
-      <section className="section">
-        <div className="container">
-          <CourseList initialCourses={initialCourses} />
-        </div>
-      </section>
-    </main>
-  );
+export default async function CoursesPage({
+  searchParams
+}) {
+  const query = await searchParams;
+  const courses = await getPublishedCourses();
+  return <main><script type="application/ld+json" dangerouslySetInnerHTML={{__html: jsonLD({"@context":"https://schema.org","@type":"ItemList",itemListElement:courses.map((course,index)=>({"@type":"ListItem",position:index+1,item:courseSchema(course)}))})}}/><section className="page-hero"><div className="container"><span className="eyebrow">Learn something that moves you forward</span><h1>Find your next<br />“I can do this.”</h1><p>From your first line of code to your next big project.<br />Explore hands-on tech programs at our Rewa campus.</p></div><span className="page-hero-code" aria-hidden="true">&lt;/&gt;</span></section><section className="section"><div className="container"><CourseCatalog key={query.category || "all"} initialCategory={typeof query.category === "string" ? query.category : "All programs"} /><p className="small-note catalog-note">Explore our current programs and syllabus. Contact the academy to confirm upcoming batches and enrolment details.</p></div></section><StartingPointSection /><LearningExperience /><JoinCTA /></main>;
 }

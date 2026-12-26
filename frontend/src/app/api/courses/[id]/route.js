@@ -1,64 +1,81 @@
 import { NextResponse } from 'next/server';
 import connectDB from '@/lib/db';
 import Course from '@/models/Course';
-import cloudinary from '@/lib/cloudinary';
-
-export async function PUT(request, { params }) {
+import { requireAdmin } from '@/lib/admin-auth';
+import { apiError, validId, HttpError } from '@/lib/api-errors';
+import { readCourse, cleanupNewImage } from '@/lib/course-input';
+export async function GET(request, {
+  params
+}) {
+  try {
+    const {
+      id
+    } = await params;
+    validId(id);
     await connectDB();
-    try {
-        const { id } = await params;
-        const formData = await request.formData();
-        
-        let updateData = {
-            title: formData.get('title'),
-            description: formData.get('description'),
-            instructor: formData.get('instructor'),
-            duration: formData.get('duration'),
-            price: Number(formData.get('price')) || 0,
-            offeredPrice: Number(formData.get('offeredPrice')) || 0,
-        };
-
-        const syllabusStr = formData.get('syllabus');
-        if (syllabusStr) {
-            try {
-                updateData.syllabus = JSON.parse(syllabusStr);
-            } catch (e) {
-                updateData.syllabus = syllabusStr.split(',').map(s => s.trim());
-            }
-        }
-
-        const file = formData.get('image');
-        if (file && file.size > 0 && file.name) {
-            // Upload new image if provided
-            const arrayBuffer = await file.arrayBuffer();
-            const buffer = Buffer.from(arrayBuffer);
-            const base64Image = `data:${file.type};base64,${buffer.toString('base64')}`;
-
-            const uploadResponse = await cloudinary.uploader.upload(base64Image, {
-                folder: 'techjaguar_courses'
-            });
-            updateData.thumbnail = uploadResponse.secure_url;
-        } else if (formData.get('thumbnail')) {
-            updateData.thumbnail = formData.get('thumbnail');
-        }
-
-        const updatedCourse = await Course.findByIdAndUpdate(id, updateData, { new: true });
-        if (!updatedCourse) return NextResponse.json({ message: 'Course not found' }, { status: 404 });
-        return NextResponse.json(updatedCourse);
-    } catch (error) {
-        console.error('Update course error:', error);
-        return NextResponse.json({ message: 'Server error' }, { status: 500 });
-    }
+    const record = await Course.findOne({
+      _id: id,
+      isPublished: {
+        $ne: false
+      }
+    }).lean();
+    if (!record) throw new HttpError(404, 'Course not found.');
+    return NextResponse.json(record, {
+      headers: {
+        'Cache-Control': 'no-store'
+      }
+    });
+  } catch (error) {
+    return apiError(error);
+  }
 }
-
-export async function DELETE(request, { params }) {
-    await connectDB();
-    try {
-        const { id } = await params;
-        const deletedCourse = await Course.findByIdAndDelete(id);
-        if (!deletedCourse) return NextResponse.json({ message: 'Course not found' }, { status: 404 });
-        return NextResponse.json({ message: 'Course removed' });
-    } catch (error) {
-        return NextResponse.json({ message: 'Server error' }, { status: 500 });
-    }
+export async function PUT(request, {
+  params
+}) {
+  let value, previous;
+  try {
+    await requireAdmin(request);
+    const {
+      id
+    } = await params;
+    validId(id);
+    previous = await Course.findById(id).lean();
+    if (!previous) throw new HttpError(404, 'Course not found.');
+    value = await readCourse(request, previous);
+    if (value.slug && (await Course.exists({
+      slug: value.slug,
+      _id: {
+        $ne: id
+      }
+    }))) throw new HttpError(409, 'This course slug is already in use.');
+    const record = await Course.findByIdAndUpdate(id, {
+      $set: value
+    }, {
+      returnDocument: 'after',
+      runValidators: true
+    });
+    if (!record) throw new HttpError(404, 'Course no longer exists.');
+    return NextResponse.json(record);
+  } catch (error) {
+    await cleanupNewImage(value, previous);
+    return apiError(error);
+  }
+}
+export async function DELETE(request, {
+  params
+}) {
+  try {
+    await requireAdmin(request);
+    const {
+      id
+    } = await params;
+    validId(id);
+    if (!(await Course.findByIdAndDelete(id))) throw new HttpError(404, 'Course not found.');
+    // Cloudinary assets are retained: legacy course records can share the same image.
+    return NextResponse.json({
+      message: 'Course removed.'
+    });
+  } catch (error) {
+    return apiError(error);
+  }
 }

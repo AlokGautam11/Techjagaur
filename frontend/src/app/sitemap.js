@@ -1,30 +1,11 @@
-export default function sitemap() {
-  const baseUrl = 'https://www.techjaguar.in'; // Replace with your actual domain when deploying
-  
+import { site } from '@/lib/preview-data';
+import { getPublishedCourses } from '@/lib/public-courses';
+import { coursePath } from '@/lib/course-links';
+export const dynamic = 'force-dynamic';
+export default async function sitemap() {
+  const courses = await getPublishedCourses();
   return [
-    {
-      url: `${baseUrl}`,
-      lastModified: new Date(),
-      changeFrequency: 'weekly',
-      priority: 1.0,
-    },
-    {
-      url: `${baseUrl}/courses`,
-      lastModified: new Date(),
-      changeFrequency: 'weekly',
-      priority: 0.8,
-    },
-    {
-      url: `${baseUrl}/contact`,
-      lastModified: new Date(),
-      changeFrequency: 'monthly',
-      priority: 0.7,
-    },
-    {
-      url: `${baseUrl}/about`,
-      lastModified: new Date(),
-      changeFrequency: 'monthly',
-      priority: 0.8,
-    },
+    ...['', '/courses', '/about', '/contact'].map(path => ({ url: site.url + path, changeFrequency: path === '/courses' ? 'weekly' : 'monthly', priority: path === '' ? 1 : 0.8 })),
+    ...courses.map(course => ({ url: site.url + coursePath(course), ...(course.updatedAt ? { lastModified: course.updatedAt } : {}), changeFrequency: 'monthly', priority: 0.8 })),
   ];
 }

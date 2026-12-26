@@ -1,76 +1,38 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-
+import Icon from '@/components/Icon';
 export default function AdminLogin() {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
+  const [email, setEmail] = useState(''),
+    [password, setPassword] = useState(''),
+    [error, setError] = useState(''),
+    [busy, setBusy] = useState(false);
   const router = useRouter();
-
-  useEffect(() => {
-    // Check if already logged in
-    const token = localStorage.getItem('adminToken');
-    if (token) {
-      router.push('/admin/dashboard');
-    }
-  }, [router]);
-
-  const handleLogin = async (e) => {
-    e.preventDefault();
+  async function submit(event) {
+    event.preventDefault();
     setError('');
-
+    setBusy(true);
     try {
-      const res = await fetch('/api/users/login', {
+      const response = await fetch('/api/users/login', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password })
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          email,
+          password
+        })
       });
-
-      const data = await res.json();
-
-      if (res.ok && data.role === 'Admin') {
-        localStorage.setItem('adminToken', data.token);
-        router.push('/admin/dashboard');
-      } else {
-        setError(data.message || 'Invalid Admin Credentials');
-      }
-    } catch (err) {
-      setError('Failed to connect to server');
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || 'Unable to sign in.');
+      localStorage.setItem('adminToken', data.token);
+      router.replace('/admin/dashboard');
+    } catch (e) {
+      setError(e.message || 'Unable to connect. Please try again.');
+    } finally {
+      setBusy(false);
     }
-  };
-
-  return (
-    <div style={{ background: 'white', padding: '40px', borderRadius: '8px', boxShadow: 'var(--shadow-lg)', width: '100%', maxWidth: '400px' }}>
-      <h2 style={{ textAlign: 'center', marginBottom: '10px', color: 'var(--primary-color)' }}>Admin Login</h2>
-      <p className="text-muted" style={{ textAlign: 'center', marginBottom: '30px' }}>Secure access for Techjaguar Academy</p>
-      
-      {error && <div style={{ background: '#ffebee', color: '#c62828', padding: '10px', borderRadius: '4px', marginBottom: '20px', textAlign: 'center' }}>{error}</div>}
-      
-      <form onSubmit={handleLogin}>
-        <div className="form-group">
-          <label className="form-label">Admin Email</label>
-          <input 
-            type="email" 
-            className="form-input" 
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required 
-          />
-        </div>
-        <div className="form-group" style={{ marginBottom: '30px' }}>
-          <label className="form-label">Password</label>
-          <input 
-            type="password" 
-            className="form-input" 
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required 
-          />
-        </div>
-        <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>Login</button>
-      </form>
-    </div>
-  );
+  }
+  return <div className="contact-form-card admin-login-card"><span className="eyebrow">TechJaguar Academy</span><h1>Welcome back.</h1><p>Sign in to manage courses, fees, offers and enquiries.</p>{error && <p role="alert" className="form-error">{error}</p>}<form onSubmit={submit}><label>Admin email<input type="email" name="email" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)} /></label><label>Password<input type="password" name="password" autoComplete="current-password" required maxLength={128} value={password} onChange={e => setPassword(e.target.value)} /></label><button className="btn btn-primary" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}<Icon size={18} /></button></form></div>;
 }

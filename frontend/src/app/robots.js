@@ -1,10 +1,11 @@
+import { site } from '@/lib/preview-data';
 export default function robots() {
   return {
     rules: {
       userAgent: '*',
       allow: '/',
-      disallow: ['/admin/', '/api/'], // Hide admin dashboard and APIs from Google
+      disallow: ['/admin', '/api/']
     },
-    sitemap: 'https://www.techjaguar.in/sitemap.xml',
-  }
+    sitemap: site.url + '/sitemap.xml'
+  };
 }

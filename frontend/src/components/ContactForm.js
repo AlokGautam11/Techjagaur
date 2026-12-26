@@ -1,69 +1,76 @@
 'use client';
 
 import { useState } from 'react';
-
-export default function ContactForm() {
-  const [formData, setFormData] = useState({ name: '', email: '', phone: '', courseInterested: 'General Enquiry', message: '' });
-  
-  const handleSubmit = async (e) => {
+import { useAcademy } from './AcademyProvider';
+import Icon from './Icon';
+export default function ContactForm({
+  initialCourse = "Help me choose"
+}) {
+  const {
+    data
+  } = useAcademy();
+  const [busy, setBusy] = useState(false);
+  const [success, setSuccess] = useState(false);
+  const [form, setForm] = useState({
+    name: '',
+    phone: '',
+    email: '',
+    courseInterested: data.courses.some(c => c.title === initialCourse) ? initialCourse : 'Help me choose',
+    message: ''
+  });
+  const [error, setError] = useState('');
+  async function submit(e) {
     e.preventDefault();
-    try {
-      const res = await fetch('/api/enquiries', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData)
-      });
-      if (res.ok) {
-        alert('Your enquiry has been submitted successfully!');
-        setFormData({ name: '', email: '', phone: '', courseInterested: 'General Enquiry', message: '' });
-      } else {
-        alert('Failed to submit enquiry. Please check the fields.');
-      }
-    } catch (error) {
-      alert('Network error. Please try again later.');
+    if (!/^[6-9]\d{9}$/.test(form.phone.replace(/[\s-]/g, ''))) {
+      setError('Enter a valid 10-digit Indian mobile number.');
+      return;
     }
-  };
-
-  return (
-    <div style={{ flex: 1, background: 'rgba(255, 255, 255, 0.7)', backdropFilter: 'blur(12px)', border: '1px solid rgba(255, 255, 255, 0.5)', padding: '40px', borderRadius: '12px', boxShadow: '0 8px 32px rgba(0, 0, 0, 0.05)' }}>
-      <h3 style={{ marginBottom: '20px', color: 'var(--primary-color)' }}>Send an Enquiry</h3>
-      <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
-        <div>
-          <label style={{ display: 'block', marginBottom: '5px', fontWeight: '500' }}>Full Name *</label>
-          <input type="text" value={formData.name} onChange={(e) => setFormData({...formData, name: e.target.value})} placeholder="Enter your name" style={{ width: '100%', padding: '12px', borderRadius: '4px', border: '1px solid #ccc' }} required />
-        </div>
-        <div>
-          <label style={{ display: 'block', marginBottom: '5px', fontWeight: '500' }}>Email Address *</label>
-          <input type="email" value={formData.email} onChange={(e) => setFormData({...formData, email: e.target.value})} placeholder="Enter your email" style={{ width: '100%', padding: '12px', borderRadius: '4px', border: '1px solid #ccc' }} required />
-        </div>
-        <div>
-          <label style={{ display: 'block', marginBottom: '5px', fontWeight: '500' }}>Phone Number *</label>
-          <input type="tel" value={formData.phone} onChange={(e) => setFormData({...formData, phone: e.target.value})} placeholder="Enter your mobile number" style={{ width: '100%', padding: '12px', borderRadius: '4px', border: '1px solid #ccc' }} required />
-        </div>
-        <div>
-          <label style={{ display: 'block', marginBottom: '5px', fontWeight: '500' }}>Interested Course</label>
-          <select value={formData.courseInterested} onChange={(e) => setFormData({...formData, courseInterested: e.target.value})} style={{ width: '100%', padding: '12px', borderRadius: '4px', border: '1px solid #ccc' }}>
-            <option value="General Enquiry">Select a Course / General Enquiry</option>
-            <option value="Full Stack Web Development">Full Stack Web Development</option>
-            <option value="Python & Data Science">Python & Data Science</option>
-            <option value="Cybersecurity Basics">Cybersecurity Basics</option>
-            <option value="C & C++ Programming">C & C++ Programming</option>
-            <option value="Java Masterclass">Java Masterclass</option>
-            <option value="Robotics & IoT">Robotics & IoT</option>
-          </select>
-        </div>
-        <div>
-          <label style={{ display: 'block', marginBottom: '5px', fontWeight: '500' }}>Message (Optional)</label>
-          <textarea rows="4" value={formData.message} onChange={(e) => setFormData({...formData, message: e.target.value})} placeholder="Any specific questions?" style={{ width: '100%', padding: '12px', borderRadius: '4px', border: '1px solid #ccc', resize: 'vertical' }}></textarea>
-        </div>
-        <button type="submit" className="btn btn-primary" style={{ width: '100%', marginTop: '10px' }}>Submit Details</button>
-        <div style={{ textAlign: 'center', marginTop: '5px' }}>
-          <p className="text-muted" style={{ marginBottom: '10px', fontSize: '0.9rem' }}>Or skip the form and call us directly:</p>
-          <a href="tel:+919630857026" className="btn btn-secondary" style={{ display: 'block', textDecoration: 'none' }}>
-            📞 +91-9630857026
-          </a>
-        </div>
-      </form>
-    </div>
-  );
+    const website = new FormData(e.currentTarget).get('website');
+    setBusy(true);
+    setError('');
+    try {
+      const response = await fetch('/api/enquiries', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          ...form,
+          website
+        })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.message || 'Your enquiry could not be saved. Please try again.');
+      setSuccess(true);
+    } catch (error) {
+      setError(error.message || 'Unable to connect. Please try again or call the academy.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <div className="contact-form-card">{success ? <div className="form-success" role="status"><span className="success-icon"><Icon name="check" size={28} /></span><h2>Your enquiry has been received.</h2><p>Your details have been sent to the academy. Our team can now review your enquiry. You can also call us directly.</p><a className="btn btn-primary" href={'tel:' + data.settings.phone.replace(/\s/g, '')}>Call {data.settings.phone}</a><button className="text-link" onClick={() => {
+        setSuccess(false);
+        setForm({
+          name: '',
+          phone: '',
+          email: '',
+          courseInterested: 'Help me choose',
+          message: ''
+        });
+      }}>Start another enquiry</button></div> : <><span className="eyebrow">Let’s find your starting point</span><h2>Tell us a little about you.</h2><p>No pressure. Just a conversation about your future.</p><form onSubmit={submit}><label className="form-honeypot" aria-hidden="true">Website<input name="website" type="text" tabIndex={-1} autoComplete="off" /></label><div className="form-row"><label>Your name <span>*</span><input name="name" autoComplete="name" placeholder="Your full name" required maxLength={100} value={form.name} onChange={e => setForm({
+              ...form,
+              name: e.target.value
+            })} /></label><label>Mobile number <span>*</span><input name="phone" type="tel" autoComplete="tel-national" inputMode="tel" placeholder="10-digit mobile number" required aria-describedby={error ? 'phone-error' : undefined} aria-invalid={!!error} value={form.phone} onChange={e => setForm({
+              ...form,
+              phone: e.target.value
+            })} /></label></div>{error && <p className="form-error" id="phone-error" role="alert">{error}</p>}<label>Email address <span className="optional">(optional)</span><input name="email" type="email" autoComplete="email" placeholder="you@example.com" value={form.email} onChange={e => setForm({
+            ...form,
+            email: e.target.value
+          })} /></label><label>What would you like to learn?<select name="course" value={form.courseInterested} onChange={e => setForm({
+            ...form,
+            courseInterested: e.target.value
+          })}><option>Help me choose</option>{![...data.courses.map(c => c.title), 'Help me choose'].includes(form.courseInterested) && <option>{form.courseInterested}</option>}{data.courses.map(c => <option key={c.id}>{c.title}</option>)}</select></label><label>Anything you’d like us to know? <span className="optional">(optional)</span><textarea name="message" rows={3} maxLength={2000} placeholder="Your goals, questions, or a good time to talk…" value={form.message} onChange={e => setForm({
+            ...form,
+            message: e.target.value
+          })} /></label><p className="preview-form-note">By sending this enquiry, you agree that the academy may contact you about your learning interests.</p><button className="btn btn-primary" type="submit" disabled={busy}>{busy ? "Sending enquiry?" : "Send enquiry"} <Icon size={18} /></button></form></>}</div>;
 }

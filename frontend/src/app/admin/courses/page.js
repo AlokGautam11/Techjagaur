@@ -1,178 +1,127 @@
 'use client';
 
 import { useEffect, useState, useRef } from 'react';
-
+import Icon from '@/components/Icon';
+import CourseImage from '@/components/CourseImage';
+import CoursePrice from '@/components/CoursePrice';
+import { categories } from '@/lib/course-data';
+import { adminRequest, academyUpdated } from '@/lib/admin-client';
+const blank = {
+  title: '',
+  slug: '',
+  instructor: '',
+  duration: '',
+  description: '',
+  thumbnail: '',
+  price: '',
+  offeredPrice: '',
+  category: 'Development',
+  level: 'Beginner friendly',
+  tags: [],
+  syllabus: [],
+  outcomes: [],
+  project: '',
+  audience: '',
+  preparation: '',
+  isPublished: true,
+  isFeatured: false,
+  sortOrder: 0,
+  color: 'purple',
+  icon: 'code'
+};
 export default function CoursesManager() {
-  const [courses, setCourses] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [showForm, setShowForm] = useState(false);
-  const [editingCourse, setEditingCourse] = useState(null);
-  
+  const [courses, setCourses] = useState([]),
+    [loading, setLoading] = useState(true),
+    [error, setError] = useState(''),
+    [message, setMessage] = useState(''),
+    [editing, setEditing] = useState(null),
+    [busy, setBusy] = useState(false),
+    [deleting, setDeleting] = useState(null);
   const formRef = useRef(null);
-
-  useEffect(() => {
-    fetchCourses();
-  }, []);
-
-  const fetchCourses = async () => {
+  async function load() {
     try {
-      const res = await fetch('/api/courses');
-      const data = await res.json();
-      if (res.ok) setCourses(data);
-    } catch (error) {
-      console.error('Error fetching courses');
+      const records = await adminRequest('/api/courses?admin=1');
+      setCourses(records);
+      setError('');
+    } catch (e) {
+      setError(e.message);
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleSaveCourse = async (e) => {
-    e.preventDefault();
-    const formData = new FormData(formRef.current);
-    
-    // Convert comma separated syllabus string to JSON array
-    const syllabusString = formData.get('syllabus');
-    let syllabusArray = [];
-    if (syllabusString) {
-      syllabusArray = syllabusString.split(',').map(item => item.trim());
-      formData.set('syllabus', JSON.stringify(syllabusArray));
-    }
-    
-    // We keep existing thumbnail URL in the form if editing, 
-    // unless a new file is selected (handled by backend)
-
+  }
+  useEffect(() => {
+    let active = true;
+    adminRequest('/api/courses?admin=1').then(records => {
+      if (active) setCourses(records);
+    }).catch(e => {
+      if (active) setError(e.message);
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+  function edit(course) {
+    setEditing(course ? {
+      ...blank,
+      ...course,
+      price: course.price ?? '',
+      offeredPrice: course.offeredPrice > 0 ? course.offeredPrice : ''
+    } : {
+      ...blank
+    });
+    setError('');
+    setMessage('');
+    window.scrollTo({
+      top: 0,
+      behavior: 'smooth'
+    });
+  }
+  async function save(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    setMessage('');
+    const form = new FormData(formRef.current);
+    for (const field of ['syllabus', 'outcomes']) form.set(field, JSON.stringify(String(form.get(field) || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean)));
+    form.set('tags', JSON.stringify(String(form.get('tags') || '').split(',').map(x => x.trim()).filter(Boolean)));
+    for (const field of ['isPublished', 'isFeatured']) form.set(field, String(form.has(field)));
     try {
-      const token = localStorage.getItem('adminToken');
-      const url = editingCourse ? `/api/courses/${editingCourse._id}` : '/api/courses';
-      const method = editingCourse ? 'PUT' : 'POST';
-      
-      const res = await fetch(url, {
-        method: method,
-        headers: { 
-          'Authorization': `Bearer ${token}`
-        },
-        body: formData,
+      await adminRequest(editing._id ? '/api/courses/' + editing._id : '/api/courses', {
+        method: editing._id ? 'PUT' : 'POST',
+        body: form
       });
-      
-      if (res.ok) {
-        setShowForm(false);
-        setEditingCourse(null);
-        fetchCourses();
-      } else {
-        alert('Failed to save course');
-      }
-    } catch (error) {
-      console.error('Error saving course');
+      setEditing(null);
+      await load();
+      academyUpdated();
+      setMessage('Course saved. The public website now uses these details.');
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
     }
-  };
-
-  const deleteCourse = async (id) => {
-    if (!window.confirm('Are you sure you want to delete this course?')) return;
+  }
+  async function remove(id) {
+    setBusy(true);
+    setError('');
     try {
-      const token = localStorage.getItem('adminToken');
-      await fetch(`/api/courses/${id}`, {
-        method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${token}` }
+      await adminRequest('/api/courses/' + id, {
+        method: 'DELETE'
       });
-      fetchCourses();
-    } catch (error) {
-      console.error('Error deleting course');
+      setDeleting(null);
+      await load();
+      academyUpdated();
+      setMessage('Course removed. Its image has been retained safely in Cloudinary.');
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
     }
-  };
-
-  const openEditForm = (course) => {
-    setEditingCourse(course);
-    setShowForm(true);
-  };
-
-  const closeForm = () => {
-    setEditingCourse(null);
-    setShowForm(false);
-  };
-
-  if (loading) return <div>Loading courses...</div>;
-
-  return (
-    <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '30px' }}>
-        <h1 style={{ color: 'var(--primary-color)' }}>Manage Courses</h1>
-        <button onClick={showForm ? closeForm : () => setShowForm(true)} className="btn btn-primary">
-          {showForm ? 'Cancel' : '+ Add New Course'}
-        </button>
-      </div>
-
-      {showForm && (
-        <div style={{ background: 'white', padding: '30px', borderRadius: '8px', boxShadow: 'var(--shadow-sm)', marginBottom: '30px' }}>
-          <h2 style={{ marginBottom: '20px' }}>{editingCourse ? 'Edit Course' : 'Add New Course'}</h2>
-          <form ref={formRef} onSubmit={handleSaveCourse} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
-            <div className="form-group">
-              <label className="form-label">Course Title</label>
-              <input type="text" name="title" defaultValue={editingCourse?.title || ''} className="form-input" required />
-            </div>
-            <div className="form-group">
-              <label className="form-label">Instructor</label>
-              <input type="text" name="instructor" defaultValue={editingCourse?.instructor || ''} className="form-input" required />
-            </div>
-            <div className="form-group">
-              <label className="form-label">Duration</label>
-              <input type="text" name="duration" placeholder="e.g. 6 Months" defaultValue={editingCourse?.duration || ''} className="form-input" required />
-            </div>
-            <div className="form-group" style={{ display: 'flex', gap: '10px' }}>
-              <div style={{ flex: 1 }}>
-                <label className="form-label">Real Price (₹)</label>
-                <input type="number" name="price" defaultValue={editingCourse?.price || 0} className="form-input" />
-              </div>
-              <div style={{ flex: 1 }}>
-                <label className="form-label">Offered Price (₹)</label>
-                <input type="number" name="offeredPrice" defaultValue={editingCourse?.offeredPrice || 0} className="form-input" />
-              </div>
-            </div>
-            <div className="form-group" style={{ gridColumn: 'span 2' }}>
-              <label className="form-label">Syllabus (Comma separated)</label>
-              <input type="text" name="syllabus" placeholder="HTML, CSS, React..." defaultValue={editingCourse?.syllabus?.join(', ') || ''} className="form-input" />
-            </div>
-            <div className="form-group" style={{ gridColumn: 'span 2' }}>
-              <label className="form-label">Course Description</label>
-              <textarea name="description" defaultValue={editingCourse?.description || ''} className="form-input" rows="3" required></textarea>
-            </div>
-            <div className="form-group" style={{ gridColumn: 'span 2' }}>
-              <label className="form-label">Course Thumbnail (Upload Image)</label>
-              <input type="file" name="image" accept="image/*" className="form-input" />
-              {editingCourse && editingCourse.thumbnail && (
-                <p className="text-muted" style={{ fontSize: '0.8rem', marginTop: '5px' }}>Leave empty to keep current image.</p>
-              )}
-              {/* Hidden field to keep old thumbnail if no new image uploaded */}
-              {editingCourse && <input type="hidden" name="thumbnail" value={editingCourse.thumbnail} />}
-            </div>
-            <div style={{ gridColumn: 'span 2' }}>
-              <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>
-                {editingCourse ? 'Save Changes' : 'Create Course'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: '20px' }}>
-        {courses.map(course => (
-          <div key={course._id} style={{ background: 'white', borderRadius: '8px', overflow: 'hidden', boxShadow: 'var(--shadow-sm)' }}>
-            <img src={course.thumbnail} alt={course.title} style={{ width: '100%', height: '150px', objectFit: 'cover' }} />
-            <div style={{ padding: '20px' }}>
-              <h3 style={{ fontSize: '1.2rem', marginBottom: '10px' }}>{course.title}</h3>
-              <p className="text-muted" style={{ marginBottom: '10px' }}>{course.instructor} • {course.duration}</p>
-              <div style={{ marginBottom: '15px' }}>
-                <span style={{ textDecoration: 'line-through', color: '#999', marginRight: '10px' }}>₹{course.price}</span>
-                <span style={{ color: 'var(--primary-color)', fontWeight: 'bold' }}>₹{course.offeredPrice}</span>
-              </div>
-              <div style={{ display: 'flex', gap: '10px' }}>
-                <button onClick={() => openEditForm(course)} className="btn btn-secondary" style={{ flex: 1, padding: '8px' }}>Edit</button>
-                <button onClick={() => deleteCourse(course._id)} className="btn" style={{ flex: 1, padding: '8px', background: '#fee2e2', color: '#ef4444', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Delete</button>
-              </div>
-            </div>
-          </div>
-        ))}
-        {courses.length === 0 && <p>No courses found in the database.</p>}
-      </div>
-    </div>
-  );
+  }
+  return <><div className="live-admin-heading"><div><span className="eyebrow">Your learning catalog</span><h1>Manage courses</h1><p>Set prices, upload images, and control what students see.</p></div><button className="btn btn-primary" onClick={() => edit(null)} disabled={busy}><Icon name="plus" size={18} />Add course</button></div>
+ {error && <p role="alert" className="admin-error">{error}</p>}{message && <p role="status" className="admin-notification">{message}</p>}
+ {editing && <form key={editing._id || 'new'} ref={formRef} className="admin-panel course-editor" onSubmit={save}><h2>{editing._id ? 'Edit course' : 'Add a new course'}</h2><div className="form-row"><label>Course title<input name="title" defaultValue={editing.title} required maxLength={150} /></label><label>URL slug<input name="slug" defaultValue={editing.slug || ''} placeholder="Optional: full-stack-development" pattern="[a-z0-9]+(-[a-z0-9]+)*" /></label></div><div className="form-row"><label>Instructor<input name="instructor" defaultValue={editing.instructor} required maxLength={150} /></label><label>Duration<input name="duration" defaultValue={editing.duration} placeholder="e.g. 6 months" required maxLength={100} /></label></div><div className="form-row"><label>Category<select name="category" defaultValue={editing.category}>{categories.map(c => <option key={c}>{c}</option>)}</select></label><label>Experience level<input name="level" defaultValue={editing.level} maxLength={150} /></label></div><label>Description<textarea name="description" defaultValue={editing.description} required rows={5} maxLength={5000} /></label><div className="course-pricing-editor"><h3>Course fees</h3><p>Amounts are in INR. Leave the regular price empty to show “Contact for fees”. Existing prices remain until you change them.</p><div className="form-row"><label>Regular price (₹)<input type="number" name="price" min="0" max="10000000" step="0.01" defaultValue={editing.price} /></label><label>Discounted price (₹)<input type="number" name="offeredPrice" min="0" max="10000000" step="0.01" defaultValue={editing.offeredPrice} /></label></div></div><div className="course-image-editor"><h3>Course image</h3>{editing.thumbnail && <div className="admin-image-preview"><CourseImage src={editing.thumbnail} alt="Current course image" /></div>}<label>Upload a new image to Cloudinary<input type="file" name="image" accept="image/jpeg,image/png,image/webp,image/avif" /></label><p className="small-note">JPG, PNG, WebP or AVIF up to 8 MB. Images are optimised to WebP and stored in Cloudinary. Leave empty to keep the current image.</p><label>Or use an existing Cloudinary image URL<input type="url" name="thumbnail" defaultValue={editing.thumbnail.startsWith('https://') ? editing.thumbnail : ''} placeholder="https://res.cloudinary.com/…" /></label></div><label>Skills / tags (comma separated)<input name="tags" defaultValue={editing.tags.join(', ')} placeholder="React, Node.js, MongoDB" /></label><label>Syllabus (one topic per line)<textarea name="syllabus" rows={6} defaultValue={editing.syllabus.join('\n')} /></label><label>Who this course is for<textarea name="audience" rows={3} defaultValue={editing.audience} maxLength={2000} /></label><label>Preparation / prerequisites<textarea name="preparation" rows={3} defaultValue={editing.preparation} maxLength={2000} /></label><label>Learning outcomes (one per line)<textarea name="outcomes" rows={4} defaultValue={editing.outcomes.join('\n')} /></label><label>Portfolio project<input name="project" defaultValue={editing.project} maxLength={500} /></label><label>Display order<input name="sortOrder" type="number" min="0" max="9999" defaultValue={editing.sortOrder} /></label><input type="hidden" name="color" value={editing.color} /><input type="hidden" name="icon" value={editing.icon} /><label className="checkbox-label"><input type="checkbox" name="isPublished" defaultChecked={editing.isPublished !== false} />Publish this course on the website</label><label className="checkbox-label"><input type="checkbox" name="isFeatured" defaultChecked={editing.isFeatured} />Feature this course on the homepage</label><div className="button-row"><button className="btn btn-primary" type="submit" disabled={busy}>{busy ? 'Saving course…' : 'Save course'}</button><button className="btn btn-secondary" type="button" disabled={busy} onClick={() => setEditing(null)}>Cancel</button></div></form>}
+ {loading ? <p role="status">Loading courses from the database…</p> : <div className="admin-course-grid">{courses.map(course => <article className="program-card" key={course._id}><div className="program-photo"><CourseImage src={course.thumbnail} alt={course.title} /><span className="program-photo-category">{course.isPublished === false ? 'Hidden' : 'Published'}</span></div><div className="program-body"><h2>{course.title}</h2><p>{course.instructor} · {course.duration}</p><CoursePrice course={course} /><div className="button-row admin-card-actions"><button className="btn btn-secondary" onClick={() => edit(course)} disabled={busy}>Edit course</button>{deleting === course._id ? <><button className="btn danger-action" onClick={() => remove(course._id)} disabled={busy}>Confirm deletion</button><button className="text-link" onClick={() => setDeleting(null)} disabled={busy}>Cancel</button></> : <button className="btn danger-action" onClick={() => setDeleting(course._id)} disabled={busy}>Delete</button>}</div></div></article>)}</div>}
+ {!loading && !courses.length && <div className="empty-state"><h2>No courses yet.</h2><p>Add your first course to publish it on the website.</p></div>}</>;
 }

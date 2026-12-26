@@ -1,150 +1,108 @@
 'use client';
 
-import { useEffect, useState, useRef } from 'react';
-
+import { useEffect, useState } from 'react';
+import { adminRequest, academyUpdated } from '@/lib/admin-client';
+import Icon from '@/components/Icon';
+const blank = {
+  title: '',
+  description: '',
+  isActive: true,
+  ctaLabel: 'Explore programs',
+  ctaHref: '/courses'
+};
 export default function OffersManager() {
-  const [offers, setOffers] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [showForm, setShowForm] = useState(false);
-  const [editingOffer, setEditingOffer] = useState(null);
-  
-  const formRef = useRef(null);
-
-  useEffect(() => {
-    fetchOffers();
-  }, []);
-
-  const fetchOffers = async () => {
+  const [offers, setOffers] = useState([]),
+    [editing, setEditing] = useState(null),
+    [error, setError] = useState(''),
+    [message, setMessage] = useState(''),
+    [loading, setLoading] = useState(true),
+    [busy, setBusy] = useState(false),
+    [deleting, setDeleting] = useState(null);
+  async function load() {
     try {
-      const res = await fetch('/api/offers');
-      const data = await res.json();
-      if (res.ok) setOffers(data);
-    } catch (error) {
-      console.error('Error fetching offers');
+      const records = await adminRequest('/api/offers?admin=1');
+      setOffers(records);
+      setError('');
+    } catch (e) {
+      setError(e.message);
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleSaveOffer = async (e) => {
-    e.preventDefault();
-    const formData = new FormData(formRef.current);
-
-    const payload = {
-      title: formData.get('title'),
-      description: formData.get('description'),
-      isActive: formData.get('isActive') === 'on'
+  }
+  useEffect(() => {
+    let active = true;
+    adminRequest('/api/offers?admin=1').then(records => {
+      if (active) setOffers(records);
+    }).catch(e => {
+      if (active) setError(e.message);
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => {
+      active = false;
     };
-
+  }, []);
+  async function save(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
     try {
-      const token = localStorage.getItem('adminToken');
-      const url = editingOffer ? `/api/offers/${editingOffer._id}` : '/api/offers';
-      const method = editingOffer ? 'PUT' : 'POST';
-      
-      const res = await fetch(url, {
-        method: method,
-        headers: { 
-          'Authorization': `Bearer ${token}`,
+      await adminRequest(editing._id ? '/api/offers/' + editing._id : '/api/offers', {
+        method: editing._id ? 'PUT' : 'POST',
+        headers: {
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(editing)
       });
-      
-      if (res.ok) {
-        setShowForm(false);
-        setEditingOffer(null);
-        fetchOffers();
-      } else {
-        alert('Failed to save offer');
-      }
-    } catch (error) {
-      console.error('Error saving offer');
+      setEditing(null);
+      await load();
+      academyUpdated();
+      setMessage('Offer saved. The most recently updated active offer appears in the website banner.');
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
     }
-  };
-
-  const deleteOffer = async (id) => {
-    if (!window.confirm('Are you sure you want to delete this offer?')) return;
+  }
+  async function remove(id) {
+    setBusy(true);
+    setError('');
     try {
-      const token = localStorage.getItem('adminToken');
-      await fetch(`/api/offers/${id}`, {
-        method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${token}` }
+      await adminRequest('/api/offers/' + id, {
+        method: 'DELETE'
       });
-      fetchOffers();
-    } catch (error) {
-      console.error('Error deleting offer');
+      setDeleting(null);
+      await load();
+      academyUpdated();
+      setMessage('Offer removed.');
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
     }
-  };
-
-  const openEditForm = (offer) => {
-    setEditingOffer(offer);
-    setShowForm(true);
-  };
-
-  const closeForm = () => {
-    setEditingOffer(null);
-    setShowForm(false);
-  };
-
-  if (loading) return <div>Loading offers...</div>;
-
-  return (
-    <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '30px' }}>
-        <h1 style={{ color: 'var(--primary-color)' }}>Manage Homepage Offers</h1>
-        <button onClick={showForm ? closeForm : () => setShowForm(true)} className="btn btn-primary">
-          {showForm ? 'Cancel' : '+ Add New Offer'}
-        </button>
-      </div>
-
-      {showForm && (
-        <div style={{ background: 'white', padding: '30px', borderRadius: '8px', boxShadow: 'var(--shadow-sm)', marginBottom: '30px' }}>
-          <h2 style={{ marginBottom: '20px' }}>{editingOffer ? 'Edit Offer' : 'Add New Offer'}</h2>
-          <form ref={formRef} onSubmit={handleSaveOffer} style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '20px' }}>
-            <div className="form-group">
-              <label className="form-label">Offer Title (Short highlighting text)</label>
-              <input type="text" name="title" placeholder="e.g. Diwali Special" defaultValue={editingOffer?.title || ''} className="form-input" required />
-            </div>
-            <div className="form-group">
-              <label className="form-label">Offer Description (Details shown on banner)</label>
-              <input type="text" name="description" placeholder="e.g. Get 50% off on all Full-Stack courses!" defaultValue={editingOffer?.description || ''} className="form-input" required />
-            </div>
-            <div className="form-group" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <input type="checkbox" name="isActive" id="isActive" defaultChecked={editingOffer ? editingOffer.isActive : true} style={{ width: '20px', height: '20px' }} />
-              <label htmlFor="isActive" className="form-label" style={{ marginBottom: 0 }}>Set as Active (Will display on homepage immediately)</label>
-            </div>
-            <div>
-              <button type="submit" className="btn btn-primary" style={{ width: '100%', marginTop: '10px' }}>
-                {editingOffer ? 'Save Changes' : 'Create Offer'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '20px' }}>
-        {offers.map(offer => (
-          <div key={offer._id} style={{ background: 'white', borderRadius: '8px', overflow: 'hidden', boxShadow: 'var(--shadow-sm)', padding: '20px', borderLeft: offer.isActive ? '6px solid #10b981' : '6px solid #ccc' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-              <div>
-                <h3 style={{ fontSize: '1.2rem', marginBottom: '5px', display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  {offer.title} 
-                  {offer.isActive ? 
-                    <span style={{ fontSize: '0.8rem', background: '#d1fae5', color: '#065f46', padding: '2px 8px', borderRadius: '12px' }}>Active</span> 
-                    : <span style={{ fontSize: '0.8rem', background: '#f3f4f6', color: '#4b5563', padding: '2px 8px', borderRadius: '12px' }}>Inactive</span>
-                  }
-                </h3>
-                <p className="text-muted" style={{ marginBottom: '15px' }}>{offer.description}</p>
-              </div>
-              <div style={{ display: 'flex', gap: '10px' }}>
-                <button onClick={() => openEditForm(offer)} className="btn btn-secondary" style={{ padding: '8px 15px' }}>Edit</button>
-                <button onClick={() => deleteOffer(offer._id)} className="btn" style={{ padding: '8px 15px', background: '#fee2e2', color: '#ef4444', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Delete</button>
-              </div>
-            </div>
-          </div>
-        ))}
-        {offers.length === 0 && <p>No offers found in the database. Create one to display a banner on the homepage!</p>}
-      </div>
-    </div>
-  );
+  }
+  return <><div className="live-admin-heading"><div><span className="eyebrow">Give your announcement a place</span><h1>Offers & banners</h1><p>The latest active offer is shown at the top of the website. Deactivate every offer to hide the banner.</p></div><button className="btn btn-primary" onClick={() => {
+        setEditing({
+          ...blank
+        });
+        setMessage('');
+      }}><Icon name="plus" size={18} />Add offer</button></div>{error && <p role="alert" className="admin-error">{error}</p>}{message && <p role="status" className="admin-notification">{message}</p>}{editing && <form className="admin-panel" onSubmit={save}><h2>{editing._id ? 'Edit offer' : 'New offer'}</h2><label>Offer headline<input required maxLength={150} value={editing.title} onChange={e => setEditing({
+          ...editing,
+          title: e.target.value
+        })} /></label><label>Banner description<textarea required maxLength={500} rows={3} value={editing.description} onChange={e => setEditing({
+          ...editing,
+          description: e.target.value
+        })} /></label><div className="form-row"><label>Button label<input maxLength={60} required value={editing.ctaLabel || ''} onChange={e => setEditing({
+            ...editing,
+            ctaLabel: e.target.value
+          })} /></label><label>Button link<input maxLength={500} required placeholder="/courses" value={editing.ctaHref || ''} onChange={e => setEditing({
+            ...editing,
+            ctaHref: e.target.value
+          })} /></label></div><label className="checkbox-label"><input type="checkbox" checked={editing.isActive} onChange={e => setEditing({
+          ...editing,
+          isActive: e.target.checked
+        })} />Active on the website</label><div className="button-row"><button className="btn btn-primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save offer'}</button><button type="button" className="btn btn-secondary" onClick={() => setEditing(null)} disabled={busy}>Cancel</button></div></form>}{loading ? <p role="status">Loading offers…</p> : offers.map(offer => <article className="admin-panel" key={offer._id}><div className="panel-heading"><h2>{offer.title}</h2><span className="publication-state">{offer.isActive ? 'Active' : 'Hidden'}</span></div><p>{offer.description}</p><div className="button-row"><button className="btn btn-secondary" disabled={busy} onClick={() => setEditing({
+          ...blank,
+          ...offer
+        })}>Edit offer</button>{deleting === offer._id ? <><button className="btn danger-action" disabled={busy} onClick={() => remove(offer._id)}>Confirm deletion</button><button className="text-link" onClick={() => setDeleting(null)}>Cancel</button></> : <button className="btn danger-action" onClick={() => setDeleting(offer._id)}>Delete</button>}</div></article>)}{!loading && !offers.length && <div className="empty-state"><h2>No offers yet.</h2><p>Add an active offer to display an announcement on the website.</p></div>}</>;
 }

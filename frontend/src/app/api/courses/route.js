@@ -1,65 +1,45 @@
 import { NextResponse } from 'next/server';
 import connectDB from '@/lib/db';
 import Course from '@/models/Course';
-import cloudinary from '@/lib/cloudinary';
-
+import { requireAdmin } from '@/lib/admin-auth';
+import { apiError, HttpError } from '@/lib/api-errors';
+import { readCourse, cleanupNewImage } from '@/lib/course-input';
+export const dynamic = 'force-dynamic';
 export async function GET(request) {
-    await connectDB();
-    try {
-        const courses = await Course.find();
-        return NextResponse.json(courses);
-    } catch (error) {
-        return NextResponse.json({ message: 'Server error' }, { status: 500 });
-    }
+  try {
+    const admin = new URL(request.url).searchParams.get('admin') === '1';
+    if (admin) await requireAdmin(request);else await connectDB();
+    const records = await Course.find(admin ? {} : {
+      isPublished: {
+        $ne: false
+      }
+    }).sort({
+      sortOrder: 1,
+      createdAt: 1
+    }).lean();
+    return NextResponse.json(records, {
+      headers: {
+        'Cache-Control': 'no-store'
+      }
+    });
+  } catch (error) {
+    return apiError(error);
+  }
 }
-
 export async function POST(request) {
-    await connectDB();
-    try {
-        const formData = await request.formData();
-        
-        let thumbnailUrl = formData.get('thumbnail') || '/images/default-course.jpg';
-        
-        const file = formData.get('image');
-        if (file && file.size > 0 && file.name) {
-            // Convert file to base64 buffer for Cloudinary
-            const arrayBuffer = await file.arrayBuffer();
-            const buffer = Buffer.from(arrayBuffer);
-            const base64Image = `data:${file.type};base64,${buffer.toString('base64')}`;
-
-            const uploadResponse = await cloudinary.uploader.upload(base64Image, {
-                folder: 'techjaguar_courses'
-            });
-            thumbnailUrl = uploadResponse.secure_url;
-        }
-
-        const syllabusStr = formData.get('syllabus');
-        let syllabusArray = [];
-        if (syllabusStr) {
-            try {
-                syllabusArray = JSON.parse(syllabusStr);
-            } catch (e) {
-                // Handle if it was comma separated directly instead of stringified json
-                syllabusArray = syllabusStr.split(',').map(s => s.trim());
-            }
-        }
-
-        const data = {
-            title: formData.get('title'),
-            description: formData.get('description'),
-            instructor: formData.get('instructor'),
-            duration: formData.get('duration'),
-            price: Number(formData.get('price')) || 0,
-            offeredPrice: Number(formData.get('offeredPrice')) || 0,
-            syllabus: syllabusArray,
-            thumbnail: thumbnailUrl
-        };
-
-        const course = new Course(data);
-        const createdCourse = await course.save();
-        return NextResponse.json(createdCourse, { status: 201 });
-    } catch (error) {
-        console.error('Create course error:', error);
-        return NextResponse.json({ message: 'Server error' }, { status: 500 });
-    }
+  let value;
+  try {
+    await requireAdmin(request);
+    value = await readCourse(request);
+    if (value.slug && (await Course.exists({
+      slug: value.slug
+    }))) throw new HttpError(409, 'This course slug is already in use.');
+    const record = await Course.create(value);
+    return NextResponse.json(record, {
+      status: 201
+    });
+  } catch (error) {
+    await cleanupNewImage(value);
+    return apiError(error);
+  }
 }

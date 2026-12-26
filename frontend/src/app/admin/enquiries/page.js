@@ -1,208 +1,71 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-
+import { adminRequest } from '@/lib/admin-client';
 export default function EnquiriesManager() {
-  const [enquiries, setEnquiries] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [filterCourse, setFilterCourse] = useState('All');
-  const [filterStatus, setFilterStatus] = useState('All');
-  const [filterDate, setFilterDate] = useState('All Time');
-
-  useEffect(() => {
-    fetchEnquiries();
-  }, []);
-
-  const fetchEnquiries = async () => {
+  const [items, setItems] = useState([]),
+    [loading, setLoading] = useState(true),
+    [error, setError] = useState(''),
+    [status, setStatus] = useState('All'),
+    [busy, setBusy] = useState(null),
+    [deleting, setDeleting] = useState(null);
+  async function load() {
     try {
-      const token = localStorage.getItem('adminToken');
-      const res = await fetch('/api/enquiries', {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setEnquiries(data);
-      }
-    } catch (error) {
-      console.error('Error fetching enquiries');
+      const records = await adminRequest('/api/enquiries');
+      setItems(records);
+      setError('');
+    } catch (e) {
+      setError(e.message);
     } finally {
       setLoading(false);
     }
-  };
-
-  const deleteEnquiry = async (id) => {
-    if (!window.confirm('Are you sure you want to delete this enquiry?')) return;
-    
+  }
+  useEffect(() => {
+    let active = true;
+    adminRequest('/api/enquiries').then(records => {
+      if (active) setItems(records);
+    }).catch(e => {
+      if (active) setError(e.message);
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+  async function update(item, next) {
+    setBusy(item._id);
+    setError('');
     try {
-      const token = localStorage.getItem('adminToken');
-      await fetch(`/api/enquiries/${id}`, {
-        method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      fetchEnquiries(); // Refresh list
-    } catch (error) {
-      console.error('Error deleting enquiry');
-    }
-  };
-
-  const toggleStatus = async (id, currentStatus) => {
-    try {
-      const newStatus = currentStatus === 'Pending' ? 'Contacted' : 'Pending';
-      const token = localStorage.getItem('adminToken');
-      await fetch(`/api/enquiries/${id}`, {
+      const saved = await adminRequest('/api/enquiries/' + item._id, {
         method: 'PUT',
-        headers: { 
-          'Authorization': `Bearer ${token}`,
+        headers: {
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify({ status: newStatus })
+        body: JSON.stringify({
+          status: next
+        })
       });
-      fetchEnquiries();
-    } catch (error) {
-      console.error('Error updating status');
+      setItems(previous => previous.map(e => e._id === saved._id ? saved : e));
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(null);
     }
-  };
-
-  if (loading) return <div>Loading enquiries...</div>;
-
-  // Extract unique courses from existing enquiries to populate the filter dropdown dynamically
-  const uniqueCourses = ['All', ...new Set(enquiries.map(enq => enq.courseInterested || enq.course || 'General Enquiry'))];
-
-  const filteredEnquiries = enquiries.filter(enq => {
-    // Course Filter
-    const matchesCourse = filterCourse === 'All' || (enq.courseInterested || enq.course || 'General Enquiry') === filterCourse;
-    
-    // Status Filter (Need to Contact = Pending)
-    const matchesStatus = filterStatus === 'All' 
-      || (filterStatus === 'Contacted' && enq.status === 'Contacted')
-      || (filterStatus === 'Need to Contact' && enq.status === 'Pending');
-
-    // Date Filter
-    let matchesDate = true;
-    if (filterDate !== 'All Time') {
-      const enqDate = new Date(enq.createdAt);
-      const now = new Date();
-      if (filterDate === 'Today') {
-        matchesDate = enqDate.toDateString() === now.toDateString();
-      } else if (filterDate === 'Last 7 Days') {
-        const sevenDaysAgo = new Date(now.setDate(now.getDate() - 7));
-        matchesDate = enqDate >= sevenDaysAgo;
-      }
+  }
+  async function remove(id) {
+    setBusy(id);
+    try {
+      await adminRequest('/api/enquiries/' + id, {
+        method: 'DELETE'
+      });
+      setItems(previous => previous.filter(e => e._id !== id));
+      setDeleting(null);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(null);
     }
-
-    return matchesCourse && matchesStatus && matchesDate;
-  });
-
-  return (
-    <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '30px', flexWrap: 'wrap', gap: '15px' }}>
-        <h1 style={{ color: 'var(--primary-color)', margin: 0 }}>Manage Enquiries</h1>
-        
-        <div style={{ display: 'flex', alignItems: 'center', gap: '15px', flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-            <label style={{ fontWeight: '500', fontSize: '0.9rem' }}>Course:</label>
-            <select 
-              value={filterCourse} 
-              onChange={(e) => setFilterCourse(e.target.value)}
-              style={{ padding: '8px', borderRadius: '4px', border: '1px solid var(--border-light)' }}
-            >
-              {uniqueCourses.map(course => (
-                <option key={course} value={course}>{course}</option>
-              ))}
-            </select>
-          </div>
-          
-          <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-            <label style={{ fontWeight: '500', fontSize: '0.9rem' }}>Status:</label>
-            <select 
-              value={filterStatus} 
-              onChange={(e) => setFilterStatus(e.target.value)}
-              style={{ padding: '8px', borderRadius: '4px', border: '1px solid var(--border-light)' }}
-            >
-              <option value="All">All</option>
-              <option value="Need to Contact">Need to Contact</option>
-              <option value="Contacted">Contacted</option>
-            </select>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-            <label style={{ fontWeight: '500', fontSize: '0.9rem' }}>Date:</label>
-            <select 
-              value={filterDate} 
-              onChange={(e) => setFilterDate(e.target.value)}
-              style={{ padding: '8px', borderRadius: '4px', border: '1px solid var(--border-light)' }}
-            >
-              <option value="All Time">All Time</option>
-              <option value="Today">Today</option>
-              <option value="Last 7 Days">Last 7 Days</option>
-            </select>
-          </div>
-        </div>
-      </div>
-      
-      <div style={{ background: 'white', borderRadius: '8px', boxShadow: 'var(--shadow-sm)', overflow: 'hidden' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-          <thead>
-            <tr style={{ backgroundColor: 'var(--background-light)', textAlign: 'left' }}>
-              <th style={{ padding: '15px' }}>Date</th>
-              <th style={{ padding: '15px' }}>Name</th>
-              <th style={{ padding: '15px' }}>Contact</th>
-              <th style={{ padding: '15px' }}>Interested Course</th>
-              <th style={{ padding: '15px' }}>Status</th>
-              <th style={{ padding: '15px' }}>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filteredEnquiries.length === 0 ? (
-              <tr>
-                <td colSpan="5" style={{ padding: '20px', textAlign: 'center' }}>No enquiries found.</td>
-              </tr>
-            ) : (
-              filteredEnquiries.map((enq) => (
-                <tr 
-                  key={enq._id} 
-                  style={{ 
-                    borderBottom: '1px solid var(--border-light)',
-                    backgroundColor: enq.status === 'Contacted' ? '#f0fdf4' : 'transparent',
-                    transition: 'background-color 0.3s ease'
-                  }}
-                >
-                  <td style={{ padding: '15px' }}>{new Date(enq.createdAt).toLocaleDateString()}</td>
-                  <td style={{ padding: '15px', fontWeight: '500' }}>{enq.name}</td>
-                  <td style={{ padding: '15px' }}>
-                    <div>{enq.phone}</div>
-                    <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>{enq.email}</div>
-                  </td>
-                  <td style={{ padding: '15px' }}>
-                    {enq.courseInterested || enq.course || 'General Enquiry'}
-                    {enq.message && <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '5px' }}>Msg: {enq.message}</div>}
-                  </td>
-                  <td style={{ padding: '15px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <input 
-                        type="checkbox" 
-                        checked={enq.status === 'Contacted'}
-                        onChange={() => toggleStatus(enq._id, enq.status)}
-                        style={{ width: '18px', height: '18px', cursor: 'pointer', accentColor: '#16a34a' }}
-                      />
-                      <span style={{ 
-                        fontSize: '0.9rem', 
-                        fontWeight: '500',
-                        color: enq.status === 'Contacted' ? '#16a34a' : '#d97706'
-                      }}>
-                        {enq.status === 'Contacted' ? 'Contacted' : 'Pending'}
-                      </span>
-                    </div>
-                  </td>
-                  <td style={{ padding: '15px' }}>
-                    <button onClick={() => deleteEnquiry(enq._id)} style={{ color: 'red', background: 'none', border: 'none', textDecoration: 'underline', cursor: 'pointer' }}>Delete</button>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
+  }
+  return <><div className="live-admin-heading"><div><span className="eyebrow">Start a helpful conversation</span><h1>Student enquiries</h1><p>New website enquiries appear here after they are saved successfully.</p></div><button className="btn btn-secondary" onClick={() => void load()}>Refresh enquiries</button></div>{error && <p role="alert" className="admin-error">{error}</p>}<label className="admin-status-filter">Filter by status<select value={status} onChange={e => setStatus(e.target.value)}>{['All', 'Pending', 'Contacted', 'Resolved'].map(value => <option key={value}>{value}</option>)}</select></label>{loading ? <p role="status">Loading enquiries…</p> : <div className="enquiry-list">{items.filter(e => status === 'All' || e.status === status).map(item => <article className="admin-panel" key={item._id}><div className="enquiry-head"><div><h2>{item.name}</h2><p>{item.courseInterested}</p></div><label>Status for {item.name}<select value={item.status} disabled={busy === item._id} onChange={e => update(item, e.target.value)}>{['Pending', 'Contacted', 'Resolved'].map(value => <option key={value}>{value}</option>)}</select></label></div><div className="enquiry-contact"><a href={'tel:' + item.phone}>{item.phone}</a>{item.email && <a href={'mailto:' + item.email}>{item.email}</a>}<span>{new Date(item.createdAt).toLocaleString('en-IN')}</span></div>{item.message && <p className="enquiry-message">{item.message}</p>}{deleting === item._id ? <div className="button-row"><button className="btn danger-action" disabled={busy === item._id} onClick={() => remove(item._id)}>Confirm deletion</button><button className="text-link" onClick={() => setDeleting(null)}>Cancel</button></div> : <button className="text-link danger-action" onClick={() => setDeleting(item._id)}>Delete enquiry</button>}</article>)}{!items.filter(e => status === 'All' || e.status === status).length && <div className="empty-state"><h2>No enquiries in this view.</h2><p>New enquiries will appear here when students contact the academy.</p></div>}</div>}</>;
 }
