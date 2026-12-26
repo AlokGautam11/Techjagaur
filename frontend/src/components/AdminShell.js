@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import Icon from '@/components/Icon';
 import { adminRequest } from '@/lib/admin-client';
-const links = [['/admin/dashboard', 'Overview', 'grid'], ['/admin/courses', 'Manage courses', 'book'], ['/admin/offers', 'Offers & banners', 'spark'], ['/admin/awards', 'Awards & recognition', 'spark'], ['/admin/gallery', 'Photo gallery', 'grid'], ['/admin/enquiries', 'Student enquiries', 'people'], ['/admin/settings', 'Account settings', 'settings']];
+const links = [['/admin/dashboard', 'Overview', 'grid'], ['/admin/courses', 'Manage courses', 'book'], ['/admin/offers', 'Offers & banners', 'spark'], ['/admin/awards', 'Awards & recognition', 'spark'], ['/admin/gallery', 'Photo gallery', 'grid'], ['/admin/director', 'Director photo', 'people'], ['/admin/enquiries', 'Student enquiries', 'people'], ['/admin/settings', 'Account settings', 'settings']];
 export default function AdminLayout({
   children
 }) {

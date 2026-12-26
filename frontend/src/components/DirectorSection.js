@@ -3,8 +3,13 @@ import Link from 'next/link';
 import Icon from './Icon';
 import { directorProfile as profile } from '@/lib/director-profile';
 import { site } from '@/lib/preview-data';
+import { getDirectorPhoto } from '@/lib/director-photo';
 
-export default function DirectorSection() {
+export default async function DirectorSection() {
+  let photo = null;
+  try { photo = await getDirectorPhoto(); } catch { /* Keep the director biography available during a temporary database outage. */ }
+  const portraitUrl = photo?.image || profile.portraitUrl;
+  const portraitAlt = photo?.alt || profile.name + ', Director and Trainer at TechJaguar Academy';
   return (
     <section className="section director-section" id="director" aria-labelledby="director-heading">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({
@@ -14,6 +19,7 @@ export default function DirectorSection() {
         jobTitle: profile.role,
         url: `${site.url}/about#director`,
         knowsAbout: profile.expertise,
+        ...(portraitUrl ? { image: portraitUrl } : {}),
         worksFor: { '@type': 'EducationalOrganization', name: site.name, url: site.url },
       }).replace(/</g, '\\u003c') }} />
       <div className="container">
@@ -25,9 +31,9 @@ export default function DirectorSection() {
           <p>Technical expertise. Practical learning. Guidance for your next step.</p>
         </div>
         <div className="director-grid">
-          <div className={`director-profile-card${profile.portraitUrl ? ' has-portrait' : ''}`}>
-            {profile.portraitUrl ? (
-              <Image src={profile.portraitUrl} alt={profile.name + ', Director and Trainer at TechJaguar Academy'} fill sizes="(max-width: 700px) 100vw, 430px" className="director-portrait" />
+          <div className={`director-profile-card${portraitUrl ? ' has-portrait' : ''}`}>
+            {portraitUrl ? (
+              <Image src={portraitUrl} alt={portraitAlt} fill sizes="(max-width: 700px) 100vw, 430px" className="director-portrait" style={{ objectPosition: `center ${photo?.position || 'top'}` }} />
             ) : (
               <div className="director-monogram" aria-hidden="true">
                 <span className="director-bracket">{'{'}</span>

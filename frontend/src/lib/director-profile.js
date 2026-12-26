@@ -5,7 +5,7 @@ export const directorProfile = {
   affiliation: 'Founder, TechJaguar Academy',
   designation: 'Red Hat Certified Engineer & Corporate Trainer',
   initials: 'PG',
-  portraitUrl: '', // Add an approved Cloudinary portrait URL when available.
+  portraitUrl: '', // Admin → Director photo stores the live portrait in MongoDB/Cloudinary.
   biography: [
     'Er. Prateek Gautam is a software engineer, corporate trainer, and founder of TechJaguar Academy in Rewa. He helps students and aspiring professionals connect academic knowledge with the practical skills used in technology workplaces.',
     'His expertise spans Python, artificial intelligence, machine learning, data science, cybersecurity, cloud computing, and web development. Through hands-on workshops, coding bootcamps, mentorship, and cyber-awareness sessions, he helps learners build, practise, and apply what they learn.',

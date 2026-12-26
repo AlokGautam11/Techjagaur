@@ -70,7 +70,13 @@
 .showcase-admin-image { position: relative; width: 100%; max-width: 240px; height: 160px; background: #e7ede8; border-radius: 10px; overflow: hidden; margin-bottom: 15px; }
 .showcase-admin-image img { object-fit: contain; }
 .showcase-admin-card h2 { overflow-wrap: anywhere; }
+.director-admin-grid { display: grid; grid-template-columns: minmax(200px, 300px) minmax(0, 1fr); gap: 28px; align-items: start; }
+.director-admin-preview { width: 100%; aspect-ratio: 4 / 5; position: relative; overflow: hidden; border-radius: 14px; background: #153c3d; display: grid; place-items: center; }
+.director-admin-preview > span { color: #edc985; font-size: 72px; font-weight: 800; }
+.director-remove-confirm { border-top: 1px solid #d4dfd7; margin-top: 24px; padding-top: 18px; }
 @media (max-width: 800px) {
+  .director-admin-grid { grid-template-columns: minmax(0, 1fr); }
+  .director-admin-preview { max-width: 320px; }
   .award-carousel .award-card { flex-basis: 84%; }
   .award-carousel-single .award-card { flex-basis: 100%; }
   .award-carousel .award-image { height: 280px; min-height: 280px; }
