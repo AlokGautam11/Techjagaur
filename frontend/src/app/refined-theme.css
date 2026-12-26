@@ -144,6 +144,10 @@ body { background: #fff; }
 .offer-inner > a { font-size: 13px; color: #f3d59e; }
 .navbar { height: 74px; border-color: #e4ece7; box-shadow: 0 3px 16px #0c343104; }
 .brand { color: #173b3c; }
+.brand-logo { width: 56px; height: 56px; object-fit: contain; flex-shrink: 0; border-radius: 50%; }
+@media (max-width: 600px) {
+  .brand-logo { width: 44px; height: 44px; }
+}
 .brand-mark { background: #08776b; border-radius: 10px 10px 10px 3px; }
 .brand-accent { color: #08776b; }
 .nav-links a { color: #3e5356; }

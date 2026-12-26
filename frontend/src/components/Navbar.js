@@ -3,9 +3,10 @@
 import { useState } from 'react';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
+import Image from 'next/image';
 import Icon from './Icon';
 export function Brand() {
-  return <Link href="/" className="brand" aria-label="TechJaguar Academy home"><span className="brand-mark"><Icon name="code" size={25} /></span><span>tech<span className="brand-accent">jaguar</span><small>Academy of technology</small></span></Link>;
+  return <Link href="/" className="brand" aria-label="TechJaguar Academy home"><Image src="/images/techjaguar-logo.webp" alt="TechJaguar logo" width={56} height={56} className="brand-logo" priority /><span>tech<span className="brand-accent">jaguar</span><small>Academy</small></span></Link>;
 }
 export default function Navbar() {
   const [open, setOpen] = useState(false);
