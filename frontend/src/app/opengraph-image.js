@@ -13,7 +13,10 @@ export default function OpenGraphImage() {
         Coding · AI · Cybersecurity
       </div>
       <div style={{ display: 'flex', fontSize: 88, fontWeight: 800, letterSpacing: -4, lineHeight: 1.15, whiteSpace: 'nowrap' }}>{site.name}</div>
-      <div style={{ display: 'flex', fontSize: 43, lineHeight: 1.4, color: '#d6e5df', marginTop: 23 }}>Real skills. Your future in technology.</div>
+      <div style={{ display: 'flex', flexDirection: 'column', marginTop: 25, lineHeight: 1.25 }}>
+        <div style={{ display: 'flex', fontSize: 46, fontWeight: 600, color: '#d6e5df' }}>Big dreams. Real skills.</div>
+        <div style={{ display: 'flex', fontSize: 50, fontWeight: 700, color: '#edc985', marginTop: 7 }}>Your tech future.</div>
+      </div>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderTop: '1px solid #617d72', paddingTop: 25, marginTop: 'auto', fontSize: 25 }}>
         <div style={{ display: 'flex', color: '#edc985' }}>Rewa, Madhya Pradesh 486001</div>
         <div style={{ display: 'flex', color: '#d6e5df' }}>Learn. Build. Grow.</div>
