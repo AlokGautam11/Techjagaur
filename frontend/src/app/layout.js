@@ -1,5 +1,6 @@
 import './globals.css';
 import './refined-theme.css';
+import './showcase.css';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import OfferBanner from '@/components/OfferBanner';
